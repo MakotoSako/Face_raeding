@@ -4,6 +4,14 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>AI人相占い - Mystic Face Reader</title>
+
+    <!-- PWA（アプリ化）設定 -->
+    <link rel="manifest" href="./manifest.json">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="FaceReading">
+    <link rel="apple-touch-icon" href="./icon-192.png">
+
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- Google Fonts: Shippori Mincho & Noto Sans JP -->
@@ -115,7 +123,6 @@
             async saveArchive(imageDataUrl, resultData, genderMode) {
                 const recordId = "rec_" + Date.now();
                 if (!isFirebaseConfigured || !db || !storage) {
-                    // 未設定時はブラウザ内ローカル仮保存（UIテスト用）
                     const localList = JSON.parse(localStorage.getItem("face_archive_local") || "[]");
                     localList.unshift({
                         id: recordId,
@@ -125,7 +132,6 @@
                         result: resultData,
                         createdAt: new Date().toLocaleString("ja-JP")
                     });
-                    // 容量制限対策で最新20件まで保持
                     localStorage.setItem("face_archive_local", JSON.stringify(localList.slice(0, 20)));
                     return true;
                 }
@@ -152,7 +158,6 @@
             },
             async loginAdmin(email, password) {
                 if (!isFirebaseConfigured || !auth) {
-                    // 未設定時は簡易デモログインを許可
                     if (email && password) {
                         window.handleAuthStateChange({ email: email + " (ローカルテストモード)" });
                         return { ok: true };
@@ -265,7 +270,7 @@
             <!-- カメラビューポート枠 -->
             <div class="relative w-full aspect-[3/4] max-h-[56dvh] sm:max-h-[520px] bg-mystic-900 rounded-2xl overflow-hidden border-2 border-mystic-gold/40 gold-glow flex items-center justify-center">
                 
-                <!-- ライブカメラ映像（デフォルトはインカメラでミラー表示） -->
+                <!-- ライブカメラ映像 -->
                 <video id="video-preview" autoplay playsinline muted class="hidden w-full h-full object-cover mirror-video"></video>
 
                 <!-- デモモード用Canvas -->
@@ -297,16 +302,13 @@
 
                 <!-- 顔ガイド枠（SVGオーバーレイ） -->
                 <div id="face-guide-overlay" class="absolute inset-0 pointer-events-none flex flex-col items-center justify-center p-2 sm:p-3 hidden">
-                    <!-- スキャンアニメーションライン -->
                     <div id="scan-line" class="hidden absolute left-4 right-4 h-0.5 bg-gradient-to-r from-transparent via-mystic-gold to-transparent shadow-[0_0_15px_#d4af37] animate-scan z-20"></div>
 
-                    <!-- 自動撮影ステータスバッジ -->
                     <div id="auto-capture-status" class="absolute top-2.5 left-2.5 right-28 sm:right-auto sm:max-w-[70%] px-2.5 py-1.5 rounded-xl sm:rounded-full bg-mystic-950/85 border border-mystic-gold/40 text-[11px] sm:text-xs text-mystic-goldLight flex items-center gap-1.5 backdrop-blur-sm z-20 transition-all">
                         <span id="auto-status-dot" class="w-2 h-2 rounded-full bg-purple-400 animate-pulse shrink-0"></span>
                         <span id="auto-status-text" class="leading-tight line-clamp-2">枠内にお顔を合わせてください</span>
                     </div>
 
-                    <!-- カウントダウンリング -->
                     <div id="countdown-overlay" class="hidden absolute inset-0 flex items-center justify-center z-30">
                         <div class="w-24 h-24 rounded-full bg-mystic-950/85 border-2 border-mystic-gold flex flex-col items-center justify-center shadow-[0_0_30px_rgba(212,175,55,0.6)]">
                             <span id="countdown-number" class="font-serif text-4xl font-bold text-mystic-gold">2</span>
@@ -314,15 +316,12 @@
                         </div>
                     </div>
 
-                    <!-- 顔の輪郭・三停（上停・中停・下停）SVGガイド -->
                     <svg viewBox="0 0 300 400" class="w-[92%] h-[92%] max-w-full max-h-full opacity-80">
-                        <!-- コーナーマーカー -->
                         <path d="M18,45 L18,18 L45,18" fill="none" stroke="#d4af37" stroke-width="3" stroke-linecap="round"/>
                         <path d="M255,18 L282,18 L282,45" fill="none" stroke="#d4af37" stroke-width="3" stroke-linecap="round"/>
                         <path d="M18,355 L18,382 L45,382" fill="none" stroke="#d4af37" stroke-width="3" stroke-linecap="round"/>
                         <path d="M255,382 L282,382 L282,355" fill="none" stroke="#d4af37" stroke-width="3" stroke-linecap="round"/>
 
-                        <!-- 顔の卵型輪郭 -->
                         <path d="M150,55
                                  C208,55 236,105 234,175
                                  C232,245 204,315 150,335
@@ -333,16 +332,12 @@
                               stroke-width="2.5"
                               stroke-dasharray="7 5"/>
 
-                        <!-- 中心軸と目・鼻・口の目安ライン -->
                         <line x1="150" y1="65" x2="150" y2="325" stroke="#d4af37" stroke-width="1" stroke-dasharray="3 4" opacity="0.45"/>
-                        <!-- 眉・目ライン -->
                         <path d="M92,162 Q115,152 136,162" fill="none" stroke="#60a5fa" stroke-width="1.5" stroke-dasharray="3 3" opacity="0.7"/>
                         <path d="M164,162 Q185,152 208,162" fill="none" stroke="#60a5fa" stroke-width="1.5" stroke-dasharray="3 3" opacity="0.7"/>
                         <ellipse cx="115" cy="176" rx="16" ry="7" fill="none" stroke="#f472b6" stroke-width="1.5" stroke-dasharray="3 3" opacity="0.7"/>
                         <ellipse cx="185" cy="176" rx="16" ry="7" fill="none" stroke="#f472b6" stroke-width="1.5" stroke-dasharray="3 3" opacity="0.7"/>
-                        <!-- 鼻目安 -->
                         <path d="M150,175 L145,222 Q150,228 155,222" fill="none" stroke="#fbbf24" stroke-width="1.5" stroke-dasharray="3 3" opacity="0.7"/>
-                        <!-- 口目安 -->
                         <path d="M126,264 Q150,256 174,264 Q150,276 126,264 Z" fill="none" stroke="#34d399" stroke-width="1.5" stroke-dasharray="3 3" opacity="0.7"/>
                     </svg>
                 </div>
@@ -418,7 +413,6 @@
 
             <!-- パーツ別鑑定カード（5項目） -->
             <div class="grid grid-cols-1 md:grid-cols-3 gap-3 sm:gap-4">
-                <!-- 額・眉 -->
                 <div class="bg-mystic-900/85 border border-blue-500/30 rounded-2xl p-4 sm:p-5 shadow-lg flex flex-col">
                     <div class="flex items-center gap-2.5 mb-2.5">
                         <span class="w-8 h-8 rounded-lg bg-blue-500/20 text-blue-400 flex items-center justify-center shrink-0">
@@ -432,7 +426,6 @@
                     <p id="result-forehead" class="text-xs sm:text-sm text-slate-200 leading-relaxed flex-grow"></p>
                 </div>
 
-                <!-- 目相 -->
                 <div class="bg-mystic-900/85 border border-pink-500/30 rounded-2xl p-4 sm:p-5 shadow-lg flex flex-col">
                     <div class="flex items-center gap-2.5 mb-2.5">
                         <span class="w-8 h-8 rounded-lg bg-pink-500/20 text-pink-400 flex items-center justify-center shrink-0">
@@ -446,7 +439,6 @@
                     <p id="result-eyes" class="text-xs sm:text-sm text-slate-200 leading-relaxed flex-grow"></p>
                 </div>
 
-                <!-- 鼻相 -->
                 <div class="bg-mystic-900/85 border border-amber-400/35 rounded-2xl p-4 sm:p-5 shadow-lg flex flex-col">
                     <div class="flex items-center gap-2.5 mb-2.5">
                         <span class="w-8 h-8 rounded-lg bg-amber-400/20 text-amber-300 flex items-center justify-center shrink-0">
@@ -462,7 +454,6 @@
             </div>
 
             <div class="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4">
-                <!-- 口・唇相 -->
                 <div class="bg-mystic-900/85 border border-rose-400/35 rounded-2xl p-4 sm:p-5 shadow-lg flex flex-col">
                     <div class="flex items-center gap-2.5 mb-2.5">
                         <span class="w-8 h-8 rounded-lg bg-rose-400/20 text-rose-300 flex items-center justify-center shrink-0">
@@ -476,7 +467,6 @@
                     <p id="result-mouth" class="text-xs sm:text-sm text-slate-200 leading-relaxed flex-grow"></p>
                 </div>
 
-                <!-- 輪郭・顎相 -->
                 <div class="bg-mystic-900/85 border border-emerald-500/30 rounded-2xl p-4 sm:p-5 shadow-lg flex flex-col">
                     <div class="flex items-center gap-2.5 mb-2.5">
                         <span class="w-8 h-8 rounded-lg bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0">
@@ -555,7 +545,6 @@
     <!-- 管理者ログイン＆アーカイブ管理モーダル -->
     <div id="admin-modal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
         <div class="bg-mystic-900 border border-mystic-gold/40 rounded-2xl max-w-3xl w-full max-h-[88dvh] flex flex-col shadow-2xl overflow-hidden">
-            <!-- モーダルヘッダー -->
             <div class="px-5 py-4 border-b border-mystic-gold/25 flex items-center justify-between bg-mystic-950/70">
                 <div class="flex items-center gap-2">
                     <i class="fa-solid fa-shield-halved text-mystic-gold"></i>
@@ -571,7 +560,6 @@
                 </div>
             </div>
 
-            <!-- 未ログイン時：管理者ログインフォーム -->
             <div id="admin-login-view" class="p-6 max-w-md mx-auto w-full my-auto">
                 <p class="text-xs text-purple-200/80 mb-4 leading-relaxed">
                     撮影された人相画像と診断結果のアーカイブを閲覧するには、管理者アカウントでログインしてください。
@@ -592,7 +580,6 @@
                 </button>
             </div>
 
-            <!-- ログイン済み：アーカイブ一覧ビュー -->
             <div id="admin-dashboard-view" class="hidden flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
                 <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-mystic-gold/20">
                     <span id="admin-user-info" class="text-xs text-emerald-300"></span>
@@ -610,19 +597,16 @@
                     保存されている人相アーカイブはまだありません。
                 </div>
 
-                <div id="archive-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <!-- JSでカード挿入 -->
-                </div>
+                <div id="archive-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-4"></div>
             </div>
         </div>
     </div>
 
     <!-- アプリケーションロジック -->
     <script>
-        // --- 状態管理 ---
-        let currentGenderMode = 'female'; // 'female' または 'male'
+        let currentGenderMode = 'female';
         let stream = null;
-        let facingMode = 'user'; // 人相診断はインカメラ（自撮り）をデフォルトに設定
+        let facingMode = 'user';
         let isDemoMode = false;
         let isMirrored = true;
         let currentAdminUser = null;
@@ -653,7 +637,6 @@
             document.getElementById('message-box').classList.add('hidden');
         }
 
-        // --- Gemini APIキー設定 ---
         let geminiApiKey = localStorage.getItem('gemini_face_api_key') || '';
         updateApiStatusIndicator();
 
@@ -681,7 +664,6 @@
             if (dot) dot.classList.toggle('hidden', !geminiApiKey);
         }
 
-        // --- カメラ起動・切替・デモモード ---
         let autoCaptureEnabled = true;
         let detectInterval = null;
         let stableFrames = 0;
@@ -766,7 +748,6 @@
             ctx.fillStyle = bg;
             ctx.fillRect(0, 0, 480, 640);
 
-            // 顔の輪郭イラスト
             ctx.fillStyle = '#f2cbb0';
             ctx.strokeStyle = '#c99674';
             ctx.lineWidth = 3;
@@ -775,7 +756,6 @@
             ctx.fill();
             ctx.stroke();
 
-            // 眉
             ctx.strokeStyle = '#3b2820';
             ctx.lineWidth = currentGenderMode === 'male' ? 7 : 4.5;
             ctx.lineCap = 'round';
@@ -786,14 +766,12 @@
             ctx.quadraticCurveTo(288, 242, 315, 255);
             ctx.stroke();
 
-            // 目
             ctx.fillStyle = '#2b1d17';
             ctx.beginPath();
             ctx.ellipse(192, 282, 18, 10, 0, 0, Math.PI * 2);
             ctx.ellipse(288, 282, 18, 10, 0, 0, Math.PI * 2);
             ctx.fill();
 
-            // 鼻
             ctx.strokeStyle = '#b88262';
             ctx.lineWidth = 3;
             ctx.beginPath();
@@ -802,7 +780,6 @@
             ctx.quadraticCurveTo(240, 353, 248, 345);
             ctx.stroke();
 
-            // 口
             ctx.fillStyle = currentGenderMode === 'female' ? '#d96b78' : '#b86862';
             ctx.beginPath();
             ctx.moveTo(205, 405);
@@ -873,7 +850,6 @@
             return canvas;
         }
 
-        // --- 顔配置・目鼻口コントラスト検知 ---
         function evaluateFacePresence(croppedCanvas) {
             const w = 120;
             const h = 160;
@@ -905,7 +881,6 @@
                         else if (x < 16 || x > 104) outerSkin++;
                     }
 
-                    // 目元付近（y: 58〜72）と頬（y: 80〜96）の輝度差で顔パーツの陰影を判定
                     if (x >= 38 && x <= 82) {
                         if (y >= 58 && y <= 72) eyeBandDarkness += yVal;
                         if (y >= 82 && y <= 96) cheekBrightness += yVal;
@@ -971,7 +946,6 @@
             }, 180);
         }
 
-        // --- 撮影・解析・Firebaseアーカイブ保存 ---
         async function captureAndAnalyze() {
             hideMessage();
             const croppedCanvas = getCropped34Canvas();
@@ -1008,7 +982,6 @@
                 resultData = analyzeFaceLocallyFromImage(croppedCanvas);
             }
 
-            // Firebase（または未設定時はローカル）へ自動アーカイブ
             let savedOk = false;
             if (window.fbBridge) {
                 savedOk = await window.fbBridge.saveArchive(imageDataUrl, resultData, currentGenderMode);
@@ -1017,7 +990,6 @@
             displayResult(resultData, imageDataUrl, Boolean(geminiApiKey), savedOk);
         }
 
-        // --- Gemini Vision API 連携 ---
         async function analyzeFaceWithGemini(imageDataUrl) {
             try {
                 const base64Data = imageDataUrl.split(',')[1];
@@ -1062,7 +1034,6 @@
             }
         }
 
-        // --- 内蔵・人相解析エンジン ---
         function analyzeFaceLocallyFromImage(canvas) {
             const ctx = canvas.getContext('2d');
             const w = canvas.width, h = canvas.height;
@@ -1155,7 +1126,6 @@
             };
         }
 
-        // --- 結果画面表示 ---
         let lastResultData = null;
 
         function displayResult(data, imageDataUrl, usedGemini, savedOk) {
@@ -1181,7 +1151,6 @@
             window.scrollTo({ top: 0, behavior: 'smooth' });
         }
 
-        // --- 結果コピー＆カード画像保存 ---
         function copyResultText() {
             if (!lastResultData) return;
             const modeLabel = currentGenderMode === 'female' ? '女性相' : '男性相';
@@ -1326,9 +1295,6 @@ ${lastResultData.luckyItem}`;
             }
         }
 
-        // =========================================================================
-        // 管理者認証＆アーカイブ管理UI制御
-        // =========================================================================
         window.handleAuthStateChange = function(user) {
             currentAdminUser = user;
             const dot = document.getElementById('admin-logged-dot');
