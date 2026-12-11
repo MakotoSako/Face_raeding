@@ -1,20 +1,24 @@
 {
-  "name": "Face Reading",
-  "short_name": "FaceReading",
+  "name": "AI人相占い - Mystic Face Reader",
+  "short_name": "AI人相占い",
+  "description": "カメラで顔を映すだけでAIが人相と運勢を精密に鑑定するアプリ",
   "start_url": "./index.html",
   "display": "standalone",
-  "background_color": "#ffffff",
-  "theme_color": "#000000",
+  "background_color": "#0d0714",
+  "theme_color": "#0d0714",
+  "orientation": "portrait",
   "icons": [
     {
-      "src": "icon-192.png",
+      "src": "./icon-192.png",
       "sizes": "192x192",
-      "type": "image/png"
+      "type": "image/png",
+      "purpose": "any maskable"
     },
     {
-      "src": "icon-512.png",
+      "src": "./icon-512.png",
       "sizes": "512x512",
-      "type": "image/png"
+      "type": "image/png",
+      "purpose": "any maskable"
     }
   ]
 }
