@@ -856,7 +856,7 @@
             return canvas;
         }
 
-       function evaluateFacePresence(croppedCanvas) {
+        function evaluateFacePresence(croppedCanvas) {
             const w = 120;
             const h = 160;
             const small = document.createElement('canvas');
@@ -866,8 +866,8 @@
             ctx.drawImage(croppedCanvas, 0, 0, w, h);
             const data = ctx.getImageData(0, 0, w, h).data;
 
-            let upperSkin = 0;       // 額・目元の肌色ピクセル数
-            let lowerSkin = 0;       // 鼻・口・顎の肌色ピクセル数
+            let centerSkin = 0;
+            let outerSkin = 0;
             let eyeBandDarkness = 0;
             let cheekBrightness = 0;
 
@@ -879,14 +879,12 @@
                     const cb = 128 - 0.168736 * r - 0.331264 * g + 0.5 * b;
                     const cr = 128 + 0.5 * r - 0.418688 * g - 0.081312 * b;
 
-                    const isSkin = (yVal > 40 && yVal < 248 && cr >= 128 && cr <= 182 && cb >= 72 && cb <= 135);
+                    const isSkin = (yVal > 45 && yVal < 245 && cr >= 131 && cr <= 178 && cb >= 75 && cb <= 130);
+                    const inFaceOval = (x >= 32 && x <= 88 && y >= 28 && y <= 130);
 
-                    if (isSkin && x >= 32 && x <= 88) {
-                        if (y >= 26 && y <= 78) {
-                            upperSkin++;
-                        } else if (y >= 82 && y <= 134) {
-                            lowerSkin++;
-                        }
+                    if (isSkin) {
+                        if (inFaceOval) centerSkin++;
+                        else if (x < 16 || x > 104) outerSkin++;
                     }
 
                     if (x >= 38 && x <= 82) {
@@ -896,21 +894,15 @@
                 }
             }
 
-            // 1. 顔全体の存在チェック（上半身＋下半身）
-            if (upperSkin + lowerSkin < 1300 || upperSkin < 500) {
+            if (centerSkin < 1900) {
                 return { valid: false, reason: "ガイド枠の中央にお顔を近づけてください" };
             }
-
-            // 2. マスク・口元隠しチェック（下半身の肌色が極端に少ない場合）
-            if (lowerSkin < 550) {
-                return { valid: false, reason: "マスクを外し、鼻や口元まで枠に映してください" };
+            if (outerSkin > 1200) {
+                return { valid: false, reason: "カメラから少し離れて、顔全体を枠に収めてください" };
             }
-
-            // 3. 目・眉のコントラストチェック
-            if (cheekBrightness - eyeBandDarkness < 700) {
+            if (cheekBrightness - eyeBandDarkness < 1500) {
                 return { valid: false, reason: "目や眉がはっきり映るよう正面を向いてください" };
             }
-
             return { valid: true };
         }
 
@@ -960,9 +952,17 @@
             }, 180);
         }
 
- async function captureAndAnalyze() {
+        async function captureAndAnalyze() {
             hideMessage();
             const croppedCanvas = getCropped34Canvas();
+
+            if (!isDemoMode) {
+                const check = evaluateFacePresence(croppedCanvas);
+                if (!check.valid) {
+                    showMessage(check.reason);
+                    return;
+                }
+            }
 
             if (detectInterval) {
                 clearInterval(detectInterval);
