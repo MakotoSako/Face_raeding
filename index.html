@@ -866,7 +866,8 @@
             ctx.drawImage(croppedCanvas, 0, 0, w, h);
             const data = ctx.getImageData(0, 0, w, h).data;
 
-            let centerSkin = 0;
+            let upperSkin = 0;       // 額・目元の肌色ピクセル数
+            let lowerSkin = 0;       // 鼻・口・顎の肌色ピクセル数
             let eyeBandDarkness = 0;
             let cheekBrightness = 0;
 
@@ -879,10 +880,13 @@
                     const cr = 128 + 0.5 * r - 0.418688 * g - 0.081312 * b;
 
                     const isSkin = (yVal > 40 && yVal < 248 && cr >= 128 && cr <= 182 && cb >= 72 && cb <= 135);
-                    const inFaceOval = (x >= 30 && x <= 90 && y >= 25 && y <= 135);
 
-                    if (isSkin && inFaceOval) {
-                        centerSkin++;
+                    if (isSkin && x >= 32 && x <= 88) {
+                        if (y >= 26 && y <= 78) {
+                            upperSkin++;
+                        } else if (y >= 82 && y <= 134) {
+                            lowerSkin++;
+                        }
                     }
 
                     if (x >= 38 && x <= 82) {
@@ -892,12 +896,21 @@
                 }
             }
 
-            if (centerSkin < 1400) {
+            // 1. 顔全体の存在チェック（上半身＋下半身）
+            if (upperSkin + lowerSkin < 1300 || upperSkin < 500) {
                 return { valid: false, reason: "ガイド枠の中央にお顔を近づけてください" };
             }
-            if (cheekBrightness - eyeBandDarkness < 800) {
+
+            // 2. マスク・口元隠しチェック（下半身の肌色が極端に少ない場合）
+            if (lowerSkin < 550) {
+                return { valid: false, reason: "マスクを外し、鼻や口元まで枠に映してください" };
+            }
+
+            // 3. 目・眉のコントラストチェック
+            if (cheekBrightness - eyeBandDarkness < 700) {
                 return { valid: false, reason: "目や眉がはっきり映るよう正面を向いてください" };
             }
+
             return { valid: true };
         }
 
