@@ -856,7 +856,7 @@
             return canvas;
         }
 
-        function evaluateFacePresence(croppedCanvas) {
+       function evaluateFacePresence(croppedCanvas) {
             const w = 120;
             const h = 160;
             const small = document.createElement('canvas');
@@ -867,7 +867,6 @@
             const data = ctx.getImageData(0, 0, w, h).data;
 
             let centerSkin = 0;
-            let outerSkin = 0;
             let eyeBandDarkness = 0;
             let cheekBrightness = 0;
 
@@ -879,12 +878,11 @@
                     const cb = 128 - 0.168736 * r - 0.331264 * g + 0.5 * b;
                     const cr = 128 + 0.5 * r - 0.418688 * g - 0.081312 * b;
 
-                    const isSkin = (yVal > 45 && yVal < 245 && cr >= 131 && cr <= 178 && cb >= 75 && cb <= 130);
-                    const inFaceOval = (x >= 32 && x <= 88 && y >= 28 && y <= 130);
+                    const isSkin = (yVal > 40 && yVal < 248 && cr >= 128 && cr <= 182 && cb >= 72 && cb <= 135);
+                    const inFaceOval = (x >= 30 && x <= 90 && y >= 25 && y <= 135);
 
-                    if (isSkin) {
-                        if (inFaceOval) centerSkin++;
-                        else if (x < 16 || x > 104) outerSkin++;
+                    if (isSkin && inFaceOval) {
+                        centerSkin++;
                     }
 
                     if (x >= 38 && x <= 82) {
@@ -894,13 +892,10 @@
                 }
             }
 
-            if (centerSkin < 1900) {
+            if (centerSkin < 1400) {
                 return { valid: false, reason: "ガイド枠の中央にお顔を近づけてください" };
             }
-            if (outerSkin > 1200) {
-                return { valid: false, reason: "カメラから少し離れて、顔全体を枠に収めてください" };
-            }
-            if (cheekBrightness - eyeBandDarkness < 1500) {
+            if (cheekBrightness - eyeBandDarkness < 800) {
                 return { valid: false, reason: "目や眉がはっきり映るよう正面を向いてください" };
             }
             return { valid: true };
@@ -952,17 +947,9 @@
             }, 180);
         }
 
-        async function captureAndAnalyze() {
+ async function captureAndAnalyze() {
             hideMessage();
             const croppedCanvas = getCropped34Canvas();
-
-            if (!isDemoMode) {
-                const check = evaluateFacePresence(croppedCanvas);
-                if (!check.valid) {
-                    showMessage(check.reason);
-                    return;
-                }
-            }
 
             if (detectInterval) {
                 clearInterval(detectInterval);
