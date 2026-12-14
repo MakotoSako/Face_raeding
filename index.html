@@ -15,7 +15,7 @@
 
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
-    <!-- Google Fonts: Shippori Mincho & Noto Sans JP -->
+    <!-- Google Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&family=Shippori+Mincho:wght@600;700;800&display=swap" rel="stylesheet">
@@ -91,7 +91,6 @@
 
         // =========================================================================
         // ★ここをご自身のFirebase設定値に書き換えてください★
-        // Firebaseコンソール > プロジェクト設定 > マイアプリ からコピーした値
         // =========================================================================
         const firebaseConfig = {
             apiKey: "AIzaSyCSw-5BYF72vHoxI7KFICa8YTX1sjheyX4",
@@ -99,8 +98,7 @@
             projectId: "face-reading-6207b",
             storageBucket: "face-reading-6207b.firebasestorage.app",
             messagingSenderId: "440349846871",
-            appId: "1:440349846871:web:d2c9db43f8722fabeda212",
-            measurementId: "G-GD9YLN35ND"
+            appId: "440349846871:web:d2c9db43f8722fabeda212"
         };
 
         const isFirebaseConfigured = firebaseConfig.apiKey && !firebaseConfig.apiKey.includes("YOUR_");
@@ -123,12 +121,27 @@
             }
         }
 
-        // グローバルブリッジ（HTML側のボタンから呼び出すため）
+        function compressDataUrlForFirestore(dataUrl) {
+            return new Promise((resolve) => {
+                const img = new Image();
+                img.onload = () => {
+                    const c = document.createElement('canvas');
+                    c.width = 240;
+                    c.height = 320;
+                    const ctx = c.getContext('2d');
+                    ctx.drawImage(img, 0, 0, 240, 320);
+                    resolve(c.toDataURL('image/jpeg', 0.72));
+                };
+                img.onerror = () => resolve(dataUrl);
+                img.src = dataUrl;
+            });
+        }
+
         window.fbBridge = {
             isConfigured: isFirebaseConfigured,
             async saveArchive(imageDataUrl, resultData, genderMode) {
                 const recordId = "rec_" + Date.now();
-                if (!isFirebaseConfigured || !db || !storage) {
+                if (!isFirebaseConfigured || !db) {
                     const localList = JSON.parse(localStorage.getItem("face_archive_local") || "[]");
                     localList.unshift({
                         id: recordId,
@@ -142,23 +155,40 @@
                     return true;
                 }
 
-                try {
-                    const storagePath = `face_archives/${recordId}.jpg`;
-                    const storageRef = ref(storage, storagePath);
-                    await uploadString(storageRef, imageDataUrl, 'data_url');
-                    const downloadUrl = await getDownloadURL(storageRef);
+                if (storage) {
+                    try {
+                        const storagePath = `face_archives/${recordId}.jpg`;
+                        const storageRef = ref(storage, storagePath);
+                        await uploadString(storageRef, imageDataUrl, 'data_url');
+                        const downloadUrl = await getDownloadURL(storageRef);
 
+                        await addDoc(collection(db, "face_archives"), {
+                            imageUrl: downloadUrl,
+                            storagePath: storagePath,
+                            genderMode: genderMode,
+                            result: resultData,
+                            createdAt: serverTimestamp(),
+                            createdAtText: new Date().toLocaleString("ja-JP")
+                        });
+                        return true;
+                    } catch (err) {
+                        console.warn("Storage保存失敗、Firestore直接保存へ切り替えます:", err);
+                    }
+                }
+
+                try {
+                    const compressedUrl = await compressDataUrlForFirestore(imageDataUrl);
                     await addDoc(collection(db, "face_archives"), {
-                        imageUrl: downloadUrl,
-                        storagePath: storagePath,
+                        imageUrl: compressedUrl,
+                        storagePath: null,
                         genderMode: genderMode,
                         result: resultData,
                         createdAt: serverTimestamp(),
-                        createdAtText: new Date().toLocaleString("ja-JP")
+                        createdAtText: new Date().toLocaleString("ja-JP") + " (モバイル保存)"
                     });
                     return true;
-                } catch (err) {
-                    console.error("アーカイブ保存エラー:", err);
+                } catch (fbErr) {
+                    console.error("Firestore直接保存エラー:", fbErr);
                     return false;
                 }
             },
@@ -211,7 +241,7 @@
         };
     </script>
 
-    <!-- ヘッダー（ノッチ対応 safe-pt 付き） -->
+    <!-- ヘッダー -->
     <header class="w-full safe-pt pb-2.5 sm:py-4 px-3 sm:px-8 border-b border-mystic-gold/20 bg-mystic-950/85 backdrop-blur-md sticky top-0 z-30">
         <div class="max-w-4xl mx-auto flex items-center justify-between gap-2">
             <div class="flex items-center gap-2 shrink-0">
@@ -224,7 +254,6 @@
                 </div>
             </div>
 
-            <!-- 鑑定モード切替 & 管理者・AI設定ボタン -->
             <div class="flex items-center gap-1.5 sm:gap-2">
                 <div class="flex items-center bg-mystic-950/90 p-1 rounded-full border border-mystic-gold/35 shadow-inner">
                     <button id="btn-mode-female" onclick="setGenderMode('female')" class="px-3 sm:px-3.5 py-1.5 rounded-full text-xs font-bold transition-all duration-300 bg-mystic-gold text-mystic-950 shadow active:scale-95">
@@ -234,12 +263,10 @@
                         男性相
                     </button>
                 </div>
-                <!-- Gemini API設定ボタン -->
                 <button onclick="toggleApiModal()" title="Gemini AI連携設定" class="w-9 h-9 rounded-full bg-mystic-950/90 border border-mystic-gold/30 text-mystic-gold hover:bg-mystic-800 active:scale-95 flex items-center justify-center transition relative shrink-0">
                     <i class="fa-solid fa-wand-magic-sparkles text-xs"></i>
                     <span id="api-status-dot" class="hidden absolute top-0.5 right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-400 border border-mystic-950"></span>
                 </button>
-                <!-- 管理者アーカイブボタン -->
                 <button onclick="openAdminModal()" title="管理者アーカイブ閲覧" class="w-9 h-9 rounded-full bg-mystic-950/90 border border-mystic-gold/30 text-purple-200 hover:text-mystic-gold hover:bg-mystic-800 active:scale-95 flex items-center justify-center transition relative shrink-0">
                     <i class="fa-solid fa-shield-halved text-xs"></i>
                     <span id="admin-logged-dot" class="hidden absolute top-0.5 right-0.5 w-2.5 h-2.5 rounded-full bg-amber-400 border border-mystic-950"></span>
@@ -251,7 +278,6 @@
     <!-- メインコンテンツ -->
     <main class="flex-1 w-full max-w-4xl mx-auto px-3 sm:px-4 py-2.5 sm:py-6 flex flex-col items-center justify-between sm:justify-start safe-pb">
 
-        <!-- カスタムメッセージボックス -->
         <div id="message-box" class="hidden w-full max-w-lg mb-2.5 p-3.5 rounded-xl bg-red-950/95 border border-red-500/50 text-red-100 text-xs sm:text-sm flex items-start justify-between gap-2.5 shadow-lg">
             <div class="flex items-start gap-2">
                 <i class="fa-solid fa-circle-exclamation text-red-400 mt-0.5 shrink-0"></i>
@@ -262,27 +288,22 @@
             </button>
         </div>
 
-        <!-- ステップ1: カメラ撮影エリア（画面いっぱい拡大レイアウト） -->
+        <!-- ステップ1: カメラ撮影エリア -->
         <section id="camera-section" class="w-full max-w-lg flex-1 flex flex-col items-center justify-center">
             <div class="text-center mb-2 sm:mb-4 px-1">
                 <p id="face-instruction" class="text-xs sm:text-base text-purple-200 leading-snug">
                     正面を向き、顔の輪郭と目・眉・口をガイド枠に合わせてください
                 </p>
                 <p class="text-[11px] sm:text-xs text-purple-300/70 mt-0.5">
-                    前髪を少し上げ、明るい場所で撮影するとより精密に鑑定できます
+                    マスクを外し、前髪を少し上げて明るい場所で撮影すると精密に鑑定できます
                 </p>
             </div>
 
-            <!-- カメラビューポート枠（max-h-[72dvh] で画面いっぱいに拡大） -->
             <div class="relative w-full flex-1 aspect-[3/4] max-h-[72dvh] sm:max-h-[560px] bg-mystic-900 rounded-2xl overflow-hidden border-2 border-mystic-gold/40 gold-glow flex items-center justify-center">
                 
-                <!-- ライブカメラ映像 -->
                 <video id="video-preview" autoplay playsinline muted class="hidden w-full h-full object-cover mirror-video"></video>
-
-                <!-- デモモード用Canvas -->
                 <canvas id="preview-canvas" class="hidden w-full h-full object-cover"></canvas>
 
-                <!-- 初期プレースホルダー -->
                 <div id="camera-placeholder" class="flex flex-col items-center justify-center p-5 sm:p-6 text-center z-10 w-full">
                     <div class="w-20 h-20 rounded-full bg-mystic-800/80 border border-mystic-gold/30 flex items-center justify-center text-mystic-gold mb-4 shadow-inner">
                         <i class="fa-solid fa-user-astronaut text-3xl"></i>
@@ -306,7 +327,7 @@
                     </div>
                 </div>
 
-                <!-- 顔ガイド枠（SVGオーバーレイ） -->
+                <!-- 顔ガイド枠 -->
                 <div id="face-guide-overlay" class="absolute inset-0 pointer-events-none flex flex-col items-center justify-center p-2 sm:p-3 hidden">
                     <div id="scan-line" class="hidden absolute left-4 right-4 h-0.5 bg-gradient-to-r from-transparent via-mystic-gold to-transparent shadow-[0_0_15px_#d4af37] animate-scan z-20"></div>
 
@@ -348,13 +369,11 @@
                     </svg>
                 </div>
 
-                <!-- カメラ切り替えボタン -->
                 <button id="btn-switch-camera" onclick="switchCamera()" title="カメラ切替" class="hidden absolute top-2.5 right-2.5 px-3 py-2 rounded-full bg-mystic-950/85 border border-mystic-gold/50 text-mystic-goldLight hover:bg-mystic-800 active:scale-95 flex items-center gap-1.5 text-[11px] sm:text-xs font-medium backdrop-blur-sm transition z-20 shadow-lg">
                     <i class="fa-solid fa-camera-rotate"></i>
                     <span id="camera-mode-label">外側へ</span>
                 </button>
 
-                <!-- デモモードバッジ -->
                 <div id="demo-badge" class="hidden absolute top-2.5 left-2.5 px-3 py-1.5 rounded-full bg-purple-900/85 border border-purple-400/40 text-purple-200 text-[11px] sm:text-xs font-medium backdrop-blur-sm z-20">
                     <i class="fa-solid fa-flask mr-1"></i>サンプル人相モード
                 </div>
@@ -395,7 +414,6 @@
         <!-- ステップ2: 占い結果表示エリア -->
         <section id="result-section" class="hidden w-full max-w-2xl flex flex-col gap-4 sm:gap-6 animate-fade-in safe-pb">
             
-            <!-- 結果ヘッダー＆キャプチャサムネイル -->
             <div class="bg-mystic-900/90 border border-mystic-gold/40 rounded-2xl p-4 sm:p-6 shadow-xl backdrop-blur-md flex flex-col sm:flex-row items-center gap-4 sm:gap-5">
                 <div class="relative w-32 h-40 rounded-xl overflow-hidden border-2 border-mystic-gold/50 shrink-0 shadow-lg">
                     <img id="captured-thumbnail" src="" alt="撮影した人相" class="w-full h-full object-cover">
@@ -417,7 +435,6 @@
                 </div>
             </div>
 
-            <!-- パーツ別鑑定カード（5項目） -->
             <div class="grid grid-cols-1 md:grid-cols-3 gap-3 sm:gap-4">
                 <div class="bg-mystic-900/85 border border-blue-500/30 rounded-2xl p-4 sm:p-5 shadow-lg flex flex-col">
                     <div class="flex items-center gap-2.5 mb-2.5">
@@ -487,7 +504,6 @@
                 </div>
             </div>
 
-            <!-- ラッキーアドバイス -->
             <div class="bg-gradient-to-r from-mystic-800/90 via-mystic-900/90 to-mystic-800/90 border border-mystic-gold/50 rounded-2xl p-4 sm:p-6 shadow-xl relative overflow-hidden">
                 <div class="absolute -right-6 -bottom-6 text-mystic-gold/10 text-8xl pointer-events-none">
                     <i class="fa-solid fa-compass"></i>
@@ -506,7 +522,6 @@
                 </div>
             </div>
 
-            <!-- アクションボタン -->
             <div class="grid grid-cols-2 sm:flex sm:flex-row items-center justify-center gap-2.5 sm:gap-3 pt-1 pb-4">
                 <button id="btn-copy-result" onclick="copyResultText()" class="py-3.5 px-4 sm:px-6 rounded-xl bg-mystic-900 hover:bg-mystic-800 text-purple-100 border border-mystic-gold/30 font-medium text-xs sm:text-sm active:scale-[0.98] transition flex items-center justify-center gap-2 shadow">
                     <i class="fa-regular fa-copy text-mystic-gold"></i> <span>結果をコピー</span>
@@ -703,10 +718,8 @@
                 if (autoCaptureEnabled) document.getElementById('auto-capture-status').classList.remove('hidden');
 
                 resetAutoDetectState();
-                video.onloadedmetadata = () => {
-                    video.play();
-                    setTimeout(() => startAutoDetectionLoop(), 450);
-                };
+                await video.play();
+                setTimeout(() => startAutoDetectionLoop(), 500);
             } catch (err) {
                 console.error(err);
                 showMessage("カメラへのアクセスが許可されていないか、カメラが見つかりません。「サンプル人相で試す」をご利用ください。");
@@ -832,8 +845,10 @@
             }
 
             const video = document.getElementById('video-preview');
-            const vw = video.videoWidth || 640;
-            const vh = video.videoHeight || 480;
+            const vw = video.videoWidth;
+            const vh = video.videoHeight;
+            if (!vw || !vh) return null; // iOSカメラ準備中のフレームはスキップ
+
             const targetRatio = 3 / 4;
             const srcRatio = vw / vh;
 
@@ -856,7 +871,11 @@
             return canvas;
         }
 
+        // 上半身（額・目元）と下半身（鼻・口・顎）を個別に判定し、マスク着用を検出
         function evaluateFacePresence(croppedCanvas) {
+            if (!croppedCanvas) {
+                return { valid: false, reason: "カメラ映像を準備中です..." };
+            }
             const w = 120;
             const h = 160;
             const small = document.createElement('canvas');
@@ -866,8 +885,8 @@
             ctx.drawImage(croppedCanvas, 0, 0, w, h);
             const data = ctx.getImageData(0, 0, w, h).data;
 
-            let centerSkin = 0;
-            let outerSkin = 0;
+            let upperSkin = 0;
+            let lowerSkin = 0;
             let eyeBandDarkness = 0;
             let cheekBrightness = 0;
 
@@ -879,12 +898,11 @@
                     const cb = 128 - 0.168736 * r - 0.331264 * g + 0.5 * b;
                     const cr = 128 + 0.5 * r - 0.418688 * g - 0.081312 * b;
 
-                    const isSkin = (yVal > 45 && yVal < 245 && cr >= 131 && cr <= 178 && cb >= 75 && cb <= 130);
-                    const inFaceOval = (x >= 32 && x <= 88 && y >= 28 && y <= 130);
+                    const isSkin = (yVal > 35 && yVal < 250 && cr >= 126 && cr <= 185 && cb >= 70 && cb <= 138);
 
-                    if (isSkin) {
-                        if (inFaceOval) centerSkin++;
-                        else if (x < 16 || x > 104) outerSkin++;
+                    if (isSkin && x >= 32 && x <= 88) {
+                        if (y >= 26 && y <= 78) upperSkin++;
+                        else if (y >= 82 && y <= 134) lowerSkin++;
                     }
 
                     if (x >= 38 && x <= 82) {
@@ -894,13 +912,13 @@
                 }
             }
 
-            if (centerSkin < 1900) {
+            if (upperSkin + lowerSkin < 1100 || upperSkin < 420) {
                 return { valid: false, reason: "ガイド枠の中央にお顔を近づけてください" };
             }
-            if (outerSkin > 1200) {
-                return { valid: false, reason: "カメラから少し離れて、顔全体を枠に収めてください" };
+            if (lowerSkin < 320) {
+                return { valid: false, reason: "マスクを外し、鼻や口元まで枠に映してください" };
             }
-            if (cheekBrightness - eyeBandDarkness < 1500) {
+            if (cheekBrightness - eyeBandDarkness < 550) {
                 return { valid: false, reason: "目や眉がはっきり映るよう正面を向いてください" };
             }
             return { valid: true };
@@ -954,14 +972,14 @@
 
         async function captureAndAnalyze() {
             hideMessage();
-            const croppedCanvas = getCropped34Canvas();
-
-            if (!isDemoMode) {
-                const check = evaluateFacePresence(croppedCanvas);
-                if (!check.valid) {
-                    showMessage(check.reason);
-                    return;
-                }
+            let croppedCanvas = getCropped34Canvas();
+            if (!croppedCanvas) {
+                await new Promise(r => setTimeout(r, 300));
+                croppedCanvas = getCropped34Canvas();
+            }
+            if (!croppedCanvas) {
+                showMessage("カメラ映像の読み込み中です。1秒後にもう一度押してください。");
+                return;
             }
 
             if (detectInterval) {
@@ -1266,10 +1284,21 @@ ${lastResultData.luckyItem}`;
             ctx.textAlign = 'center';
             ctx.fillText(`ラッキーカラー / アイテム： ${lastResultData.luckyItem}`, 400, 1030);
 
-            const link = document.createElement('a');
-            link.download = `face-reading-${currentGenderMode}-${Date.now()}.png`;
-            link.href = cardCanvas.toDataURL('image/png');
-            link.click();
+            const dataUrl = cardCanvas.toDataURL('image/png');
+            const isIOS = /iP(hone|od|ad)/.test(navigator.userAgent);
+            if (isIOS) {
+                const win = window.open();
+                if (win) {
+                    win.document.write(`<body style="margin:0;background:#0d0714;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;color:#f3e5ab;font-family:sans-serif;"><p style="padding:12px;font-size:14px;">画像を長押しして「写真に保存」を選んでください</p><img src="${dataUrl}" style="max-width:95%;height:auto;border:1px solid #d4af37;"/></body>`);
+                } else {
+                    window.location.href = dataUrl;
+                }
+            } else {
+                const link = document.createElement('a');
+                link.download = `face-reading-${currentGenderMode}-${Date.now()}.png`;
+                link.href = dataUrl;
+                link.click();
+            }
         }
 
         function wrapCanvasText(ctx, text, x, y, maxWidth, lineHeight) {
