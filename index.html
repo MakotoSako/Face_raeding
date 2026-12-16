@@ -98,7 +98,7 @@
             projectId: "face-reading-6207b",
             storageBucket: "face-reading-6207b.firebasestorage.app",
             messagingSenderId: "440349846871",
-            appId: "440349846871:web:d2c9db43f8722fabeda212"
+            appId: "1:440349846871:web:d2c9db43f8722fabeda212"
         };
 
         const isFirebaseConfigured = firebaseConfig.apiKey && !firebaseConfig.apiKey.includes("YOUR_");
@@ -847,7 +847,7 @@
             const video = document.getElementById('video-preview');
             const vw = video.videoWidth;
             const vh = video.videoHeight;
-            if (!vw || !vh) return null; // iOSカメラ準備中のフレームはスキップ
+            if (!vw || !vh) return null;
 
             const targetRatio = 3 / 4;
             const srcRatio = vw / vh;
@@ -1014,12 +1014,56 @@
             displayResult(resultData, imageDataUrl, Boolean(geminiApiKey), savedOk);
         }
 
+        async function analyzeFaceWithGemini(imageDataUrl) {
+            try {
+                const base64Data = imageDataUrl.split(',')[1];
+                const modeLabel = currentGenderMode === 'female' ? '女性相' : '男性相';
+                const prompt = `あなたは熟練した日本の人相学・観相学の鑑定師です。添付された「${modeLabel}」の顔写真を丁寧に観察し、ポジティブで品格のある鑑定結果を以下のJSON形式のみで返してください（マークダウン記法は不要）。
+{
+  "catchphrase": "この人相を象徴するキャッチコピー（25文字以内）",
+  "overall": "総合運・気色の鑑定文（120文字程度）",
+  "forehead": "額・眉相（知性・仕事運・引き立て運）の鑑定文（110文字程度）",
+  "eyes": "目相・眼力（意志・魅力・対人運）の鑑定文（110文字程度）",
+  "nose": "鼻相（金運・財力・バイタリティ）の鑑定文（110文字程度）",
+  "mouth": "口・唇相（愛情運・表現力・食禄）の鑑定文（110文字程度）",
+  "chin": "輪郭・顎相（家庭運・基盤・晩年運）の鑑定文（110文字程度）",
+  "advice": "具体的な開運アドバイス（100文字程度）",
+  "luckyItem": "ラッキーカラーとラッキーアイテム（20文字以内）"
+}`;
+
+                const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(geminiApiKey)}`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        contents: [{
+                            parts: [
+                                { text: prompt },
+                                { inlineData: { mimeType: 'image/jpeg', data: base64Data } }
+                            ]
+                        }],
+                        generationConfig: {
+                            responseMimeType: "application/json",
+                            temperature: 0.8
+                        }
+                    })
+                });
+
+                if (!response.ok) return null;
+                const json = await response.json();
+                const rawText = json.candidates?.[0]?.content?.parts?.[0]?.text;
+                return rawText ? JSON.parse(rawText) : null;
+            } catch (e) {
+                console.warn("Gemini API fallback:", e);
+                return null;
+            }
+        }
+
+        // 数万通りの組み合わせを生成するボキャブラリー増量版ローカル解析エンジン
         function analyzeFaceLocallyFromImage(canvas) {
             const ctx = canvas.getContext('2d');
             const w = canvas.width, h = canvas.height;
             const data = ctx.getImageData(0, 0, w, h).data;
 
-            // 画像のピクセル特徴 + 撮影タイミングのゆらぎをミックスして被りを防止
             const jitter = (Date.now() ^ Math.floor(Math.random() * 0xffffff)) >>> 0;
             let h1 = (2166136261 ^ jitter) >>> 0;
             let h2 = (16777619 ^ (jitter >>> 5)) >>> 0;
@@ -1043,7 +1087,6 @@
 
             const pick = (arr, seed) => arr[Math.abs(seed) % arr.length];
 
-            // キャッチコピー（16種）
             const catchphrases = [
                 "清らかな気色と輝きで良縁を惹き寄せる福相",
                 "知性と誠実さが調和する信頼のリーダー相",
@@ -1063,7 +1106,6 @@
                 "新しい時代の風を軽やかに乗りこなす先駆者の相"
             ];
 
-            // 総合運（前半7種 × 後半7種 = 49通り）
             const overallPartA = [
                 "顔全体に明るく穏やかな気色が満ちており、心身のエネルギーバランスが非常に良好です。",
                 "上停（額）・中停（眉〜鼻）・下停（口〜顎）の三停の調和が美しく整った吉相です。",
@@ -1083,7 +1125,6 @@
                 "自分の長所を惜しみなく発揮することで、ワンランク上のステージへと引き上げられる運気です。"
             ];
 
-            // 額・眉相（前半6種 × 後半6種 = 36通り）
             const foreheadPartA = [
                 "額に清らかな艶と広がりがあり、優れた直感力と先見の明を備えています。",
                 "整った眉のラインとすっきりとした眉間は、論理的思考力と誠実な仕事ぶりの表れです。",
@@ -1101,7 +1142,6 @@
                 "独自の視点が周囲に新鮮な刺激を与え、仕事や活動の幅が一気に広がっていく吉相です。"
             ];
 
-            // 目相・眼力（前半6種 × 後半6種 = 36通り）
             const eyesPartA = [
                 "澄んで力のある瞳は、物事の本質を瞬時に見抜く洞察力と一途な情熱の表れです。",
                 "優しく穏やかな目元は、相手の気持ちを自然に察する共感力と深い包容力を示しています。",
@@ -1119,7 +1159,6 @@
                 "直感的に「良い」と感じたご縁を大切にすると、人生を豊かに彩る出会いに繋がります。"
             ];
 
-            // 鼻相（前半6種 × 後半6種 = 36通り）
             const nosePartA = [
                 "鼻筋がすっと通り小鼻に程よい丸みがある、観相学でも非常に喜ばれる財帛宮の吉相です。",
                 "安定感のある整った鼻の形は、堅実な金銭感覚と粘り強いバイタリティを示しています。",
@@ -1137,7 +1176,6 @@
                 "ここぞという勝負どころでの判断力に優れ、好機を逃さず確実な成果へと繋げられます。"
             ];
 
-            // 口・唇相（前半6種 × 後半6種 = 36通り）
             const mouthPartA = [
                 "口角が自然に引き締まった口元は、前向きな言葉と誠実な愛情表現の証です。",
                 "ふっくらと潤いのある唇相は、豊かな感受性と人間的な温かみに溢れています。",
@@ -1155,7 +1193,6 @@
                 "発信力やプレゼン能力が高まっているため、自分の想いを言葉にして伝えると大きな共感を得られます。"
             ];
 
-            // 輪郭・顎相（前半6種 × 後半6種 = 36通り）
             const chinPartA = [
                 "安定した輪郭と顎（地閣）は、しっかりとした生活基盤と強い責任感を表しています。",
                 "柔らかなラインを描く輪郭は、どんな環境にもしなやかに馴染める適応力の高さの証です。",
@@ -1173,7 +1210,6 @@
                 "ここ一番の踏ん張りが効くため、大切な場面で周囲から頼りにされる存在として輝きます。"
             ];
 
-            // 開運アドバイス（12種）
             const advices = [
                 "朝、鏡の前で口角を上げてニッコリと微笑んでから一日を始めると、気色がさらに輝き良縁を引き寄せます。",
                 "おでこや眉間を清潔に保ち、深呼吸をして肩の力を抜くことで、直感力と仕事運が一層冴えわたります。",
@@ -1189,7 +1225,6 @@
                 "大切な決断をするときは、一度深呼吸をしてから最初に浮かんだ直感を信じて動くと良い結果に繋がります。"
             ];
 
-            // ラッキーアイテム（14種）
             const luckyItems = [
                 "シャンパンゴールド × 手鏡",
                 "ロイヤルブルー × 万年筆",
@@ -1217,100 +1252,6 @@
                 chin: pick(chinPartA, h1 + lowerLum) + pick(chinPartB, h2 + midLum),
                 advice: pick(advices, h2 + upperLum + h3),
                 luckyItem: pick(luckyItems, h3 + lowerLum + h1)
-            };
-        }
-            }
-        }
-
-        function analyzeFaceLocallyFromImage(canvas) {
-            const ctx = canvas.getContext('2d');
-            const w = canvas.width, h = canvas.height;
-            const data = ctx.getImageData(0, 0, w, h).data;
-
-            let h1 = 2166136261, h2 = 16777619, h3 = 982451653;
-            let upperLum = 0, midLum = 0, lowerLum = 0;
-
-            for (let y = Math.floor(h * 0.2); y < Math.floor(h * 0.8); y += 6) {
-                for (let x = Math.floor(w * 0.25); x < Math.floor(w * 0.75); x += 6) {
-                    const idx = (y * w + x) * 4;
-                    const lum = Math.round(0.299 * data[idx] + 0.587 * data[idx + 1] + 0.114 * data[idx + 2]);
-                    h1 = Math.imul(h1 ^ (lum >> 3), 16777619) >>> 0;
-                    h2 = Math.imul(h2 ^ ((x + y) & 31), 2246822519) >>> 0;
-                    h3 = Math.imul(h3 ^ (lum & 15), 3266489917) >>> 0;
-
-                    if (y < h * 0.42) upperLum += lum;
-                    else if (y < h * 0.62) midLum += lum;
-                    else lowerLum += lum;
-                }
-            }
-            if (currentGenderMode === 'male') h1 = (h1 ^ 0x9e3779b9) >>> 0;
-
-            const catchphrases = [
-                "清らかな気色と輝きで良縁を惹き寄せる福相",
-                "知性と誠実さが調和する信頼のリーダー相",
-                "豊かな財運と包容力を備えた大器の吉相",
-                "澄んだ眼力で未来を切り開く開拓者の人相",
-                "温かな笑顔が周囲に幸福を広げる太陽の相",
-                "直感力と表現力に優れたクリエイターの相",
-                "揺るぎない信念と優しさを併せ持つ守護の相",
-                "年齢を重ねるごとに輝きが増す大器晩成の相"
-            ];
-            const overalls = [
-                "顔全体に明るく穏やかな気色が満ちており、心身のエネルギーバランスが非常に良好です。自然体の笑顔を大切にすることで、嬉しいご縁とチャンスが次々と舞い込みます。",
-                "上停（額）・中停（眉〜鼻）・下停（口〜顎）のバランスが整った吉相です。知性・行動力・愛情の調和が取れており、周囲からの厚い信頼を得て大きく飛躍できる時期です。",
-                "肌艶とパーツの張りに活気があり、運気が上昇気流に乗っているサインです。新しい学びや人との交流に積極的に踏み出すことで、想像以上の追い風が吹きます。",
-                "落ち着きと品格が漂う整った人相です。焦らず自分のペースで物事を進めることで、やがて大きな成果と揺るぎない安心感を手に入れることができます。"
-            ];
-            const foreheads = [
-                "額に清らかな艶があり、直感力と先見の明に優れています。目上の人や先輩からの引き立てを受けやすく、新しい企画や学びで高い評価を得られます。",
-                "整った眉と広やかな額は、論理的思考力と誠実な仕事ぶりを示しています。計画を着実に実行する力があり、重要な役割を任されるほど輝きを増します。",
-                "柔らかな曲線を描く眉相は、周囲との調和を重んじる協調性と豊かな発想力の証です。クリエイティブな分野やチームワークを活かす仕事で才能が開花します。"
-            ];
-            const eyesList = [
-                "澄んで力のある瞳は、物事の本質を見抜く洞察力と一途な情熱の表れです。あなたの真っ直ぐな眼差しに惹かれて、心から信頼できる仲間やパートナーが集まります。",
-                "優しく穏やかな目元は、相手の気持ちを察する共感力と包容力を示しています。初対面の人にも安心感を与える魅力があり、良縁に恵まれる社交の吉相です。",
-                "黒目と白目のコントラストがはっきりしており、決断力と行動力に優れています。目標を定めたときの集中力が高く、夢を現実に変える強さを持っています。"
-            ];
-            const noses = [
-                "鼻筋がすっと通り小鼻に程よい丸みがある財帛宮の吉相です。自分の力と知恵で着実に財を築く力があり、仕事運と金運が連動して上昇していきます。",
-                "安定した鼻の形は、堅実な金銭感覚と粘り強いバイタリティを示しています。無駄を省き自己投資にお金を回すことで、将来的に大きな豊かさが実を結びます。",
-                "温かみのある鼻相は、人とのご縁を通じて財やチャンスがもたらされる福徳のサインです。周囲への感謝を形にすることで、さらに金運の巡りが良くなります。"
-            ];
-            const mouths = [
-                "口角が自然に引き締まった口元は、前向きな言葉と誠実な愛情表現の証です。あなたの発する温かい言葉が周囲を元気づけ、素敵な恋愛や家庭運を引き寄せます。",
-                "ふっくらと潤いのある唇相は、豊かな感受性と人間的な魅力に溢れています。美味しい食事や会話を楽しむ時間を大切にすることで、食禄と良縁に恵まれます。",
-                "バランスの取れた口相は、自分の意見をしっかり伝えつつ相手も尊重できるコミュニケーション上手の相です。信頼関係が深まり、多くの人から愛されます。"
-            ];
-            const chins = [
-                "安定した輪郭と顎（地閣）は、しっかりとした生活基盤と強い責任感を表しています。年を重ねるごとに人望と安定感が増していく大器晩成の吉相です。",
-                "柔らかなラインを描く輪郭は、環境への適応力と家庭円満のサインです。家族や身近な人との絆を大切にすることで、心が満たされ運気の土台が強固になります。",
-                "芯のある顎相は、困難に直面しても最後までやり抜く粘り強さの証です。長期的な目標に向かって一歩ずつ進むことで、揺るぎない成功を収めます。"
-            ];
-            const advices = [
-                "朝、鏡の前で口角を上げてニッコリと微笑んでから一日を始めると、気色がさらに輝き良縁を引き寄せます。",
-                "おでこや眉間を清潔に保ち、深呼吸をして肩の力を抜くことで、直感力と仕事運が一層冴えわたります。",
-                "温かい飲み物をゆっくり味わいながら、今日感謝したいことを3つ思い浮かべると人相の福気が高まります。",
-                "背筋を伸ばして相手の目を見て話すことを意識すると、あなたの誠実さと魅力が最大限に伝わります。"
-            ];
-            const luckyItems = [
-                "シャンパンゴールド × 手鏡",
-                "ロイヤルブルー × 万年筆",
-                "パールホワイト × ハンカチ",
-                "エメラルドグリーン × 観葉植物",
-                "ローズピンク × リップバーム",
-                "アンバー（琥珀色） × ハーブティー"
-            ];
-
-            return {
-                catchphrase: catchphrases[(h1 + upperLum) % catchphrases.length],
-                overall: overalls[(h2 + midLum) % overalls.length],
-                forehead: foreheads[(h3 + upperLum) % foreheads.length],
-                eyes: eyesList[(h1 + midLum) % eyesList.length],
-                nose: noses[(h2 + lowerLum) % noses.length],
-                mouth: mouths[(h3 + midLum) % mouths.length],
-                chin: chins[(h1 + lowerLum) % chins.length],
-                advice: advices[(h2 + upperLum) % advices.length],
-                luckyItem: luckyItems[(h3 + lowerLum) % luckyItems.length]
             };
         }
 
